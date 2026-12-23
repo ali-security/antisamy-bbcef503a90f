@@ -69,6 +69,8 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 	private boolean isNofollowAnchors;
 	private boolean isValidateParamAsEmbed;
 	private boolean inCdata = false;
+	// number of open raw text elements (like textarea or xmp) written to the output
+	private int rawTextElementDepth = 0;
     // From policy
     private boolean preserveComments;
     private int maxInputSize;
@@ -91,6 +93,7 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
         cssAttributes = null;
         cssScanner = null;
         inCdata = false;
+        rawTextElementDepth = 0;
 
     }
 
@@ -119,7 +122,10 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 
     public void comment(XMLString text, Augmentations augs) throws XNIException {
 
-		if (preserveComments) {
+		// Browsers do not parse comments inside raw text elements like textarea
+		// or xmp. A preserved comment nested in one of them could close the
+		// element and smuggle tags into the output (mutation XSS).
+		if (preserveComments && rawTextElementDepth == 0) {
 			String value = text.toString();
 			// Strip conditional directives regardless of the
 			// PRESERVE_COMMENTS setting.
@@ -204,6 +210,9 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 		} else {
 			// keep or truncate means the end-tag stays intact
 			operations.pop();
+			if (rawTextElementDepth > 0 && Constants.rawTextElements.contains(element.localpart.toLowerCase())) {
+				rawTextElementDepth--;
+			}
 			super.endElement(element, augs);
 		}
 	}
@@ -396,6 +405,10 @@ public class MagicSAXFilter extends DefaultFilter implements XMLDocumentFilter {
 		} else if ( Ops.KEEP.equals(operations.peek())) {
 			// copy the element, but only copy accepted attributes
 			super.startElement(element, validattributes, augs);
+		}
+		if ((Ops.TRUNCATE.equals(operations.peek()) || Ops.KEEP.equals(operations.peek()))
+				&& Constants.rawTextElements.contains(tagNameLowerCase)) {
+			rawTextElementDepth++;
 		}
 	}
 

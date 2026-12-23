@@ -1468,4 +1468,56 @@ static final String test33 = "<html>\n"
         assertThat(as.scan(input, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
         assertThat(as.scan(input, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
     }
+
+    @Test
+    public void testRawTextProcessingWhenPreservingComments() throws ScanException, PolicyException {
+        // Concern is that when preserving comments, certain tags would get their content badly parsed
+        // due to mutation XSS.
+        String[] payloads = {
+            "<noscript><!--</noscript><img src=x onerror=mxss(1)>-->",
+            "<textarea/><!--</textarea><img src=x onerror=mxss(1)>-->",
+            "<xmp/><!--</xmp><img src=x onerror=mxss(1)>-->"
+        };
+
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+        Tag tag = new Tag("xmp", Collections.<String, Attribute>emptyMap(), Policy.ACTION_VALIDATE);
+        revised = revised.addTagRule(tag);
+
+        for (String payload : payloads) {
+            assertThat(as.scan(payload, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        }
+    }
+
+    @Test
+    public void testRawTextProcessingWhenPreservingCommentsOtherContexts() throws ScanException, PolicyException {
+        // Comments nested at any depth in raw text elements, other raw text elements and the plain
+        // HTML serializer must not let the comment content break out of the element either.
+        String[] payloads = {
+            "<noscript><!--</noscript><img src=x onerror=mxss(1)>-->",
+            "<textarea/><!--</textarea><img src=x onerror=mxss(1)>-->",
+            "<xmp/><!--</xmp><img src=x onerror=mxss(1)>-->",
+            "<textarea/><b><!--</textarea><img src=x onerror=mxss(1)>--></b>",
+            "<xmp/><div><b><!--</xmp><img src=x onerror=mxss(1)>--></b></div>",
+            "<noembed><!--</noembed><img src=x onerror=mxss(1)>-->",
+            "<title/><!--</title><img src=x onerror=mxss(1)>-->"
+        };
+
+        TestPolicy revised = policy.cloneWithDirective(Policy.PRESERVE_COMMENTS, "true");
+        revised = revised.addTagRule(new Tag("xmp", Collections.<String, Attribute>emptyMap(), Policy.ACTION_VALIDATE));
+        revised = revised.addTagRule(new Tag("noembed", Collections.<String, Attribute>emptyMap(), Policy.ACTION_VALIDATE));
+        TestPolicy revisedHtml = revised.cloneWithDirective(Policy.USE_XHTML, "false");
+
+        for (String payload : payloads) {
+            assertThat(as.scan(payload, revised, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revised, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revisedHtml, AntiSamy.DOM).getCleanHTML(), not(containsString("mxss")));
+            assertThat(as.scan(payload, revisedHtml, AntiSamy.SAX).getCleanHTML(), not(containsString("mxss")));
+        }
+
+        // Comments outside raw text elements are still preserved.
+        String input = "<div><textarea>a</textarea><!-- comment --></div>";
+        assertThat(as.scan(input, revised, AntiSamy.DOM).getCleanHTML(), containsString("<!-- comment -->"));
+        assertThat(as.scan(input, revised, AntiSamy.SAX).getCleanHTML(), containsString("<!-- comment -->"));
+    }
 }
