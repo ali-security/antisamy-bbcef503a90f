@@ -24,6 +24,7 @@
 package org.owasp.validator.html.scan;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import org.owasp.validator.html.Policy;
 import org.owasp.validator.html.model.Attribute;
@@ -55,6 +56,15 @@ public class Constants {
         "script", "style", "title", "textarea", "xmp", "iframe", "noembed",
         "noframes", "noscript", "plaintext"
     ));
+
+    /*
+     * Comment content that browsers end before the closing "-->" written by the
+     * serializer: "<!-->" and "<!--->" are complete comments and "--!>" (like
+     * "-->") closes a comment. The parser keeps reading until "-->", so whatever
+     * follows such an ending would be parsed as markup by the browser (mutation
+     * XSS). Comments matching this are not preserved.
+     */
+    static final Pattern unsafeCommentContent = Pattern.compile("^-?>|--!?>");
 
     static {
         Attribute paramNameAttr = new Attribute("name", Arrays.asList(Policy.ANYTHING_REGEXP), Collections.<String>emptyList(), null, null );

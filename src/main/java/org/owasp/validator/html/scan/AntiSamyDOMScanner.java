@@ -730,7 +730,14 @@ public class AntiSamyDOMScanner extends AbstractAntiSamyScanner {
             // Strip conditional directives regardless of the
             // PRESERVE_COMMENTS setting.
             if (value != null) {
-                ((Comment) node).setData(conditionalDirectives.matcher(value).replaceAll(""));
+                value = conditionalDirectives.matcher(value).replaceAll("");
+                // A comment that browsers would end early cannot be kept, as
+                // its remaining content would be parsed as markup.
+                if (Constants.unsafeCommentContent.matcher(value).find()) {
+                    node.getParentNode().removeChild(node);
+                } else {
+                    ((Comment) node).setData(value);
+                }
             }
         }
     }
