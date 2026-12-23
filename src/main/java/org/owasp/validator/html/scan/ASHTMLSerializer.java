@@ -67,4 +67,22 @@ public class ASHTMLSerializer extends org.apache.xml.serialize.HTMLSerializer {
 			_printer.flush();
 	}
 
+	/**
+	 * The parent serializer prints URI attributes (href, src) as-is in HTML mode,
+	 * so character references such as "&amp;#00058" reach the browser unencoded and
+	 * get decoded there (e.g. into a "javascript:" scheme). Print the value through
+	 * the regular attribute escaping instead and hand nothing back to the caller.
+	 *
+	 * @see <a href="https://nvd.nist.gov/vuln/detail/CVE-2021-35043">CVE-2021-35043</a>
+	 */
+	@Override
+	protected String escapeURI(String uri) {
+		try {
+			printEscaped(uri);
+		} catch (IOException e) {
+			// The printer keeps the first write failure and the serializer reports it
+			// once the document is done; there is nothing more to print for this value.
+		}
+		return "";
+	}
 }

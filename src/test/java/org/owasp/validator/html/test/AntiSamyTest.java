@@ -1396,4 +1396,29 @@ static final String test33 = "<html>\n"
         assertEquals("", as.scan(test34b, policy, AntiSamy.SAX).getCleanHTML());
     }
 */
+
+    @Test
+    public void entityReferenceEncodedInHtmlAttribute() throws ScanException, PolicyException {
+        // Concern is that "&" is not being encoded and "#00058" was not being interpreted as ":"
+        // so the validations based on regexp passed and a browser would load "&:" together.
+        // All this when not using the XHTML serializer.
+        Policy revised = policy.cloneWithDirective("useXHTML","false");
+        assertThat(as.scan("<p><a href=\"javascript&#00058x=1,%61%6c%65%72%74%28%22%62%6f%6f%6d%22%29\">xss</a></p>", revised, AntiSamy.DOM).getCleanHTML(),
+                containsString("javascript&amp;#00058"));
+        assertThat(as.scan("<p><a href=\"javascript&#00058x=1,%61%6c%65%72%74%28%22%62%6f%6f%6d%22%29\">xss</a></p>", revised, AntiSamy.SAX).getCleanHTML(),
+                containsString("javascript&amp;#00058"));
+    }
+
+    @Test
+    public void entityReferenceEncodedInHtmlSrcAttribute() throws ScanException, PolicyException {
+        // Same concern as above for the other URI attribute the HTML serializer used to print raw.
+        Policy revised = policy.cloneWithDirective("useXHTML","false");
+        String input = "<p><img src=\"javascript&#00058x=1,%61%6c%65%72%74%28%22%62%6f%6f%6d%22%29\" /></p>";
+        String domOutput = as.scan(input, revised, AntiSamy.DOM).getCleanHTML();
+        String saxOutput = as.scan(input, revised, AntiSamy.SAX).getCleanHTML();
+        assertThat(domOutput, containsString("javascript&amp;#00058"));
+        assertThat(domOutput, not(containsString("javascript&#00058")));
+        assertThat(saxOutput, containsString("javascript&amp;#00058"));
+        assertThat(saxOutput, not(containsString("javascript&#00058")));
+    }
 }
